@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>스크래치 퀴즈 - 멀티 퀴즈 에디션</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.5.1/dist/confetti.browser.min.js"></script>
+    <style>
+        body {
+            background-color: #0f172a;
+            color: white;
+            touch-action: none;
+            min-height: 100vh;
+            font-family: 'Pretendard', sans-serif;
+        }
+        #canvas-container {
+            position: relative;
+            user-select: none;
+            box-shadow: 0 0 50px rgba(59, 130, 246, 0.3);
+            border-radius: 20px;
+            overflow: hidden;
+            background: radial-gradient(circle, #1e293b 0%, #0f172a 100%);
+        }
+        canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            cursor: crosshair;
+            z-index: 10;
+        }
+        .content-layer {
+            width: 100%;
+            height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: clamp(1.5rem, 8vw, 4rem);
+            font-weight: 900;
+            color: #60a5fa;
+            text-shadow: 0 0 20px rgba(96, 165, 250, 0.8);
+            text-align: center;
+            padding: 20px;
+            z-index: 1;
+        }
+        .content-layer img {
+            max-width: 90%;
+            max-height: 90%;
+            object-fit: contain;
+        }
+        .status-badge {
+            background: rgba(30, 41, 59, 0.7);
+            backdrop-filter: blur(10px);
+            border: 1px solid #334155;
+        }
+        #settings-modal {
+            background: rgba(15, 23, 42, 0.98);
+            transition: all 0.3s ease;
+        }
+        .answer-input-area {
+            background: rgba(30, 41, 59, 0.5);
+            border-top: 1px solid #334155;
+        }
+        .admin-btn {
+            position: fixed;
+            top: 1rem;
+            right: 1rem;
+            z-index: 50;
+        }
+        /* 리스트 아이템 스타일 */
+        .quiz-item {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+    </style>
+</head>
+<body class="flex flex-col items-center p-4 md:p-8">
+
+    <!-- 설정 버튼 (상단 우측 고정) -->
+    <div class="admin-btn flex gap-2">
+        <button onclick="resetGameManually()" class="bg-slate-800 p-3 rounded-full text-slate-400 hover:text-white border border-slate-700 shadow-xl transition-all active:scale-90" title="처음부터 다시 시작">
+            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+        </button>
+        <button onclick="toggleSettings()" class="bg-blue-600 p-3 rounded-full text-white hover:bg-blue-500 shadow-xl shadow-blue-900/40 transition-all active:scale-90" title="퀴즈 리스트 설정">
+            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+        </button>
+    </div>
+
+    <!-- 상단 상태바 -->
+    <div class="w-full max-w-3xl flex justify-between items-center mb-6 mt-4">
+        <div class="status-badge px-5 py-2 rounded-2xl flex flex-col items-center">
+            <span class="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Progress</span>
+            <span id="q-count-display" class="text-xl font-black text-blue-400">0 / 0</span>
+        </div>
+        <div class="text-center">
+            <h1 class="text-2xl font-black text-blue-400 tracking-tighter">SCRATCH CHALLENGE</h1>
+            <p id="scratch-percent-display" class="text-xs text-yellow-500 font-bold">SCRATCH: 0%</p>
+        </div>
+        <div class="status-badge px-5 py-2 rounded-2xl flex flex-col items-center">
+            <span class="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Total Score</span>
+            <span id="total-score-display" class="text-xl font-black text-green-400">0</span>
+        </div>
+    </div>
+
+    <!-- 메인 게임 영역 -->
+    <div id="canvas-container" class="w-full max-w-3xl aspect-video border-2 border-slate-700 mb-8">
+        <div id="content-underneath" class="content-layer">
+            문제를 등록해주세요
+        </div>
+        <canvas id="scratchCanvas"></canvas>
+    </div>
+
+    <!-- 하단 입력 및 메시지 영역 -->
+    <div class="w-full max-w-3xl space-y-4 pb-12">
+        <div id="input-ui" class="answer-input-area p-4 md:p-6 rounded-3xl flex gap-3 items-center shadow-2xl">
+            <input type="text" id="user-guess" placeholder="정답을 입력하세요..." 
+                class="flex-1 bg-slate-900 border-2 border-slate-700 rounded-2xl px-6 py-4 text-xl font-bold focus:border-blue-500 outline-none transition-all text-white placeholder-slate-600">
+            <button onclick="checkAnswer()" 
+                class="bg-blue-600 hover:bg-blue-500 text-white px-8 py-4 rounded-2xl font-black text-xl transition-all active:scale-95 shadow-lg shadow-blue-900/20">
+                확인
+            </button>
+        </div>
+        
+        <!-- 다음 문제 버튼 (성공 시 노출) -->
+        <div id="next-ui" class="hidden text-center space-y-4">
+            <div class="text-2xl font-black text-green-400 animate-bounce">정답입니다! 🎉</div>
+            <button onclick="nextQuestion()" 
+                class="bg-green-600 hover:bg-green-500 text-white px-12 py-5 rounded-2xl font-black text-2xl transition-all active:scale-95 shadow-xl">
+                다음 문제로 이동 ➔
+            </button>
+        </div>
+
+        <!-- 최종 결과 화면 (전체 완료 시 노출) -->
+        <div id="final-ui" class="hidden text-center space-y-6 py-10 bg-slate-800/50 rounded-3xl border border-blue-500/30">
+            <div class="text-4xl font-black text-yellow-400 uppercase tracking-widest">MISSION CLEAR!</div>
+            <div class="text-6xl font-black text-white" id="final-score-val">0</div>
+            <div class="text-slate-400 font-bold">모든 문제를 해결했습니다!</div>
+            <button onclick="resetGameManually()" class="bg-blue-600 px-8 py-3 rounded-xl font-black">처음부터 다시 시작</button>
+        </div>
+    </div>
+
+    <!-- 설정 모달 (멀티 퀴즈 관리창) -->
+    <div id="settings-modal" class="fixed inset-0 flex items-center justify-center hidden z-[100] p-4">
+        <div class="bg-slate-800 p-6 md:p-8 rounded-3xl shadow-2xl w-full max-w-2xl border border-slate-700 flex flex-col max-h-[90vh]">
+            <div class="flex justify-between items-center mb-6">
+                <h2 class="text-2xl font-black text-blue-400">퀴즈 리스트 설정</h2>
+                <button onclick="toggleSettings()" class="text-slate-400 hover:text-white">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                </button>
+            </div>
+            
+            <div class="flex flex-col md:flex-row gap-8 overflow-hidden">
+                <!-- 왼쪽: 문제 추가 양식 -->
+                <div class="flex-1 space-y-4 overflow-y-auto pr-2">
+                    <h3 class="text-sm font-black text-slate-400 border-b border-slate-700 pb-2 mb-4">새 문제 추가</h3>
+                    <div>
+                        <label class="block text-[10px] font-black text-blue-500 mb-1 uppercase">유형</label>
+                        <select id="typeSelector" onchange="changeInputType()" class="w-full bg-slate-900 p-3 rounded-xl border border-slate-700 text-white text-sm">
+                            <option value="text">텍스트 (글자)</option>
+                            <option value="image">이미지 (파일)</option>
+                        </select>
+                    </div>
+                    <div id="text-input-group">
+                        <label class="block text-[10px] font-black text-blue-500 mb-1 uppercase">화면에 숨길 내용</label>
+                        <input type="text" id="revealContent" placeholder="예: 암석의 사진" class="w-full bg-slate-900 p-3 rounded-xl border border-slate-700 text-white text-sm">
+                    </div>
+                    <div id="image-input-group" class="hidden">
+                        <label class="block text-[10px] font-black text-blue-500 mb-1 uppercase">숨길 이미지 선택</label>
+                        <input type="file" id="answerImage" accept="image/*" class="w-full text-xs text-slate-400 file:mr-2 file:py-1 file:px-3 file:rounded-full file:border-0 file:bg-blue-900 file:text-blue-200">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-black text-green-500 mb-1 uppercase">검증용 정답</label>
+                        <input type="text" id="correctAnswer" placeholder="학생이 입력할 단어" class="w-full bg-slate-900 p-3 rounded-xl border border-green-900 text-white text-sm font-bold">
+                    </div>
+                    <button onclick="addQuizToList()" class="w-full py-3 bg-blue-600 rounded-xl font-black text-sm hover:bg-blue-500 transition shadow-lg shadow-blue-900/20">
+                        리스트에 추가하기 +
+                    </button>
+                </div>
+
+                <!-- 오른쪽: 현재 리스트 목록 -->
+                <div class="flex-1 flex flex-col overflow-hidden">
+                    <h3 class="text-sm font-black text-slate-400 border-b border-slate-700 pb-2 mb-4">등록된 문제 리스트</h3>
+                    <div id="quiz-list-container" class="flex-1 overflow-y-auto space-y-2 pr-2 custom-scrollbar">
+                        <!-- 퀴즈 아이템들이 여기에 들어감 -->
+                        <div class="text-center py-10 text-slate-500 text-sm italic">등록된 문제가 없습니다.</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex gap-3 mt-8 pt-4 border-t border-slate-700">
+                <button onclick="toggleSettings()" class="px-6 py-3 bg-slate-700 rounded-xl font-bold text-sm">닫기</button>
+                <button onclick="saveAndStart()" class="flex-1 py-3 bg-green-600 rounded-xl font-black text-white hover:bg-green-500 transition shadow-lg">
+                    설정 완료 및 게임 시작
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('scratchCanvas');
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        const container = document.getElementById('canvas-container');
+        const contentUnderneath = document.getElementById('content-underneath');
+        const scratchDisplay = document.getElementById('scratch-percent-display');
+        const totalScoreDisplay = document.getElementById('total-score-display');
+        const qCountDisplay = document.getElementById('q-count-display');
+        const userGuessInput = document.getElementById('user-guess');
+
+        // 게임 상태 관리
+        let quizList = [];
+        let currentIdx = 0;
+        let totalScore = 0;
+        let isDrawing = false;
+        let isFinished = false;
+        let brushSize = 45;
+        let currentScratchPercent = 0;
+
+        function initCanvas() {
+            if (quizList.length === 0) return;
+
+            canvas.width = container.offsetWidth;
+            canvas.height = container.offsetHeight;
+
+            ctx.globalCompositeOperation = 'source-over';
+            ctx.fillStyle = '#334155'; 
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // 격자 패턴
+            ctx.strokeStyle = '#1e293b';
+            ctx.lineWidth = 1;
+            for(let i=0; i<canvas.width; i+=40) { ctx.beginPath(); ctx.moveTo(i,0); ctx.lineTo(i, canvas.height); ctx.stroke(); }
+            for(let i=0; i<canvas.height; i+=40) { ctx.beginPath(); ctx.moveTo(0,i); ctx.lineTo(canvas.width, i); ctx.stroke(); }
+
+            ctx.fillStyle = '#64748b';
+            ctx.font = '900 24px Arial';
+            ctx.textAlign = 'center';
+            ctx.fillText('SCRATCH TO REVEAL', canvas.width / 2, canvas.height / 2);
+            
+            ctx.globalCompositeOperation = 'destination-out';
+            
+            // UI 초기화
+            isFinished = false;
+            currentScratchPercent = 0;
+            scratchDisplay.innerText = "SCRATCH: 0%";
+            userGuessInput.value = "";
+            userGuessInput.disabled = false;
+            document.getElementById('input-ui').classList.remove('hidden');
+            document.getElementById('next-ui').classList.add('hidden');
+            document.getElementById('final-ui').classList.add('hidden');
+            
+            qCountDisplay.innerText = `${currentIdx + 1} / ${quizList.length}`;
+            
+            loadQuizData(quizList[currentIdx]);
+        }
+
+        function loadQuizData(data) {
+            if (data.type === 'text') {
+                contentUnderneath.innerHTML = data.reveal;
+            } else {
+                contentUnderneath.innerHTML = `<img src="${data.reveal}" alt="Quiz Image">`;
+            }
+        }
+
+        function scratch(e) {
+            if (isFinished || !isDrawing || quizList.length === 0) return;
+
+            const rect = canvas.getBoundingClientRect();
+            let x, y;
+            if (e.type.includes('touch')) {
+                x = e.touches[0].clientX - rect.left;
+                y = e.touches[0].clientY - rect.top;
+            } else {
+                x = e.clientX - rect.left;
+                y = e.clientY - rect.top;
+            }
+
+            ctx.beginPath();
+            ctx.arc(x, y, brushSize, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        function updateProgress() {
+            if (isFinished || quizList.length === 0) return;
+            const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+            let transparent = 0;
+            for (let i = 3; i < pixels.length; i += 4) {
+                if (pixels[i] === 0) transparent++;
+            }
+            currentScratchPercent = Math.round((transparent / (canvas.width * canvas.height)) * 100);
+            scratchDisplay.innerText = `SCRATCH: ${currentScratchPercent}%`;
+        }
+
+        function checkAnswer() {
+            if (isFinished || quizList.length === 0) return;
+            
+            const userGuess = userGuessInput.value.trim().replace(/\s+/g, '').toLowerCase();
+            const target = quizList[currentIdx].answer.trim().replace(/\s+/g, '').toLowerCase();
+
+            if (userGuess && userGuess === target) {
+                const qScore = Math.max(0, (100 - currentScratchPercent) * 10);
+                totalScore += qScore;
+                totalScoreDisplay.innerText = totalScore;
+                
+                finishCurrentQuestion();
+            } else {
+                userGuessInput.animate([
+                    { transform: 'translateX(-5px)' },
+                    { transform: 'translateX(5px)' },
+                    { transform: 'translateX(0)' }
+                ], { duration: 150, iterations: 2 });
+            }
+        }
+
+        function finishCurrentQuestion() {
+            isFinished = true;
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            document.getElementById('input-ui').classList.add('hidden');
+            document.getElementById('next-ui').classList.remove('hidden');
+            
+            confetti({
+                particleCount: 100,
+                spread: 70,
+                origin: { y: 0.6 }
+            });
+        }
+
+        function nextQuestion() {
+            currentIdx++;
+            if (currentIdx < quizList.length) {
+                initCanvas();
+            } else {
+                showFinalResult();
+            }
+        }
+
+        function showFinalResult() {
+            document.getElementById('next-ui').classList.add('hidden');
+            document.getElementById('final-ui').classList.remove('hidden');
+            document.getElementById('final-score-val').innerText = totalScore;
+            
+            confetti({
+                particleCount: 400,
+                spread: 160,
+                origin: { y: 0.5 }
+            });
+        }
+
+        // 설정 관리
+        function toggleSettings() {
+            document.getElementById('settings-modal').classList.toggle('hidden');
+            renderQuizList();
+        }
+
+        function changeInputType() {
+            const type = document.getElementById('typeSelector').value;
+            document.getElementById('text-input-group').classList.toggle('hidden', type !== 'text');
+            document.getElementById('image-input-group').classList.toggle('hidden', type !== 'image');
+        }
+
+        function addQuizToList() {
+            const type = document.getElementById('typeSelector').value;
+            const answer = document.getElementById('correctAnswer').value;
+            
+            if (!answer) {
+                alertBox("정답을 입력해주세요!");
+                return;
+            }
+
+            if (type === 'text') {
+                const reveal = document.getElementById('revealContent').value || "정답!";
+                quizList.push({ type, reveal, answer });
+                renderQuizList();
+                clearInputs();
+            } else {
+                const file = document.getElementById('answerImage').files[0];
+                if (!file) {
+                    alertBox("이미지 파일을 선택해주세요!");
+                    return;
+                }
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    quizList.push({ type, reveal: e.target.result, answer });
+                    renderQuizList();
+                    clearInputs();
+                }
+                reader.readAsDataURL(file);
+            }
+        }
+
+        function clearInputs() {
+            document.getElementById('revealContent').value = "";
+            document.getElementById('correctAnswer').value = "";
+            document.getElementById('answerImage').value = "";
+        }
+
+        function removeQuiz(index) {
+            quizList.splice(index, 1);
+            renderQuizList();
+        }
+
+        function renderQuizList() {
+            const container = document.getElementById('quiz-list-container');
+            if (quizList.length === 0) {
+                container.innerHTML = `<div class="text-center py-10 text-slate-500 text-sm italic">등록된 문제가 없습니다.</div>`;
+                return;
+            }
+
+            container.innerHTML = quizList.map((q, i) => `
+                <div class="quiz-item p-3 rounded-xl flex justify-between items-center animate-fade-in">
+                    <div class="flex items-center gap-3 overflow-hidden">
+                        <span class="bg-blue-600 text-[10px] font-bold px-2 py-1 rounded">${i+1}</span>
+                        <div class="truncate">
+                            <p class="text-xs font-bold text-white truncate">${q.type === 'text' ? q.reveal : '이미지 퀴즈'}</p>
+                            <p class="text-[10px] text-green-400">정답: ${q.answer}</p>
+                        </div>
+                    </div>
+                    <button onclick="removeQuiz(${i})" class="text-red-400 hover:text-red-300 p-2">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+                    </button>
+                </div>
+            `).join('');
+        }
+
+        function saveAndStart() {
+            if (quizList.length === 0) {
+                alertBox("문제를 최소 한 개 이상 등록해주세요!");
+                return;
+            }
+            currentIdx = 0;
+            totalScore = 0;
+            totalScoreDisplay.innerText = "0";
+            toggleSettings();
+            initCanvas();
+        }
+
+        function resetGameManually() {
+            if(quizList.length === 0) {
+                toggleSettings();
+                return;
+            }
+            currentIdx = 0;
+            totalScore = 0;
+            totalScoreDisplay.innerText = "0";
+            initCanvas();
+        }
+
+        function alertBox(msg) {
+            // 커스텀 메시지 박스 (기본 alert 대체)
+            const box = document.createElement('div');
+            box.className = "fixed top-10 left-1/2 -translate-x-1/2 bg-red-600 text-white px-6 py-3 rounded-xl shadow-2xl z-[200] font-bold animate-bounce";
+            box.innerText = msg;
+            document.body.appendChild(box);
+            setTimeout(() => box.remove(), 2000);
+        }
+
+        // 이벤트 리스너
+        canvas.addEventListener('mousedown', () => isDrawing = true);
+        window.addEventListener('mouseup', () => { isDrawing = false; updateProgress(); });
+        canvas.addEventListener('mousemove', scratch);
+        canvas.addEventListener('touchstart', (e) => { isDrawing = true; scratch(e); });
+        canvas.addEventListener('touchend', () => { isDrawing = false; updateProgress(); });
+        canvas.addEventListener('touchmove', (e) => { e.preventDefault(); scratch(e); }, { passive: false });
+
+        userGuessInput.addEventListener('keypress', (e) => { if (e.key === 'Enter') checkAnswer(); });
+
+        window.onload = () => {
+            // 초기 샘플 데이터 하나 넣어둠
+            quizList = [
+                { type: 'text', reveal: '중학교 과학 선생님의 열정!', answer: '최고' }
+            ];
+            initCanvas();
+        };
+        window.onresize = initCanvas;
+    </script>
+</body>
+</html>
